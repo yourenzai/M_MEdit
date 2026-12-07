@@ -11,14 +11,73 @@ document.addEventListener('DOMContentLoaded', () => {
     const cursorPosEl = document.getElementById('cursor-pos');
     const charCountEl = document.getElementById('char-count');
     const statusDirtyEl = document.getElementById('status-dirty');
+    const fileNameEl = document.getElementById('file-name');
+
+    let currentFilePath = ''; // 当前文件路径
+
+    function postToNative(command, payload)
+    {
+        if (!(window.chrome && window.chrome.webview)) 
+        {
+            return false;
+        }
+        window.chrome.webview.postMessage(
+            payload === undefined ? command : command + '|' + payload 
+        );
+        return true;
+    }
 
     if (window.chrome && window.chrome.webview) {
         window.chrome.webview.addEventListener('message', (event) => {
-            if (event.data === 'save-success') {
-                statusDirtyEl.textContent = '已保存';
-            } else if (event.data === 'save-failed') {
-                statusDirtyEl.textContent = '保存失败';
+            let msg;
+            try {
+                msg = JSON.parse(event.data);
             }
+            catch (err)
+            {
+                console.warn('无法解析来自原生的消息:', event.data);
+                return;
+            }
+
+            switch (msg.type)
+            {
+                case 'saved':
+                    currentFilePath = msg.path;
+                    fileNameEl.textContent = msg.name;
+                    statusDirtyEl.textContent = '已保存';
+                    break;
+                case 'save-failed':
+                    statusDirtyEl.textContent = '保存失败';
+                    break;
+                case 'save-canceled':
+                    statusDirtyEl.textContent = '已取消保存';
+                    break;
+                case 'opened':
+                    currentFilePath = msg.path;
+                    editor.value = msg.content;
+                    updatePreview();
+                    fileNameEl.textContent = msg.name;
+                    statusDirtyEl.textContent = '已打开';
+                    break;
+                case 'open-failed':
+                    statusDirtyEl.textContent = msg.message || '打开失败';
+                    break;
+                case 'new-document':
+                    currentFilePath = '';
+                    fileNameEl.textContent = '未命名.md';
+                    statusDirtyEl.textContent = '已修改';
+                    break;
+                case 'error':
+                    statusDirtyEl.textContent = msg.message || '操作失败';
+                    break;
+            }
+                
+
+            // if (event.data === 'save-success') {
+            //     statusDirtyEl.textContent = '已保存';
+            // } else if (event.data === 'save-failed') {
+            //     statusDirtyEl.textContent = '保存失败';
+            // }
         });
     }
 

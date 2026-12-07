@@ -3,14 +3,105 @@
 #include <shlwapi.h>
 #include <filesystem>
 #include <string>
+#include <cstdio>
 
 #include "WebView2.h"
 #include "WebView2Helper.h"
 #include "FileManager.h"
+#include "FileDialogs.h"
+
+//JSON转义 + 发消息
+std::string JsonEscape(const std::string& input)
+{
+    std::string out;
+    out.reserve(input.size() + 16);
+
+    for (unsigned char c : input)
+    {
+        switch (c) 
+        {
+            case '\"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (c < 0x20)
+                {
+                    char buffer[8] = {};
+                    std::snprintf(buffer, sizeof(buffer), "\\u%04x", c);
+                    out += buffer;
+                }
+                else
+                {
+                    out += static_cast<char>(c);
+                }
+        }
+    }
+    return out;
+}
+
+void PostJson(ICoreWebView2* webview, const std::string& json)
+{
+    if (!webview)
+        return;
+    std::wstring wide = Utf8ToWide(json);
+    webview->PostWebMessageAsString(wide.c_str());
+}
+
+std::string FileFieldsJson(const std::filesystem::path& path)
+{
+    return "\path\":\"" + JsonEscape(WideToUtf8(path.wstring())) + "\","
+        "\"name\":\"" + JsonEscape(WideToUtf8(path.filename().wstring())) + "\"";
+}
+
+//编码转换
+std::string WideToUtf8(const std::wstring& text)
+{
+    if(text.empty())
+        return {};
+
+    int size = WideCharToMultiByte(
+        CP_UTF8, 0, text.c_str(),
+        static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
+    if (size <= 0)
+        return {};
+    
+    std::string out(static_cast<size_t>(size), '\0');
+    WideCharToMultiByte(
+        CP_UTF8, 0, text.c_str(), static_cast<int>
+        (text.size()), out.data(), size, nullptr, nullptr
+    );
+    return out;
+}
+
+std::wstring Utf8ToWide(const std::string& text)
+{
+    if (text.empty())
+        return {};
+    
+    int size = MultiByteToWideChar(
+        CP_UTF8, 0, text.data(), static_cast<int>
+        (text.size()), nullptr, 0
+    );
+    if (size <= 0)
+        return {};
+    
+    std::wstring out(static_cast<size_t>(size), L'\0');
+    MultiByteToWideChar(
+        CP_UTF8, 0, text.data(), static_cast<int>
+        (text.size()), out.data(), size        
+    );
+    return out;
+}
 
 // WebView2 全局控制接口指针
 static ICoreWebView2Controller* g_controller = nullptr;
 static ICoreWebView2* g_webview = nullptr;
+//文件路径
+static std::filesystem::path g_currentFilePath;
+// 文件选择框打开期间置 true，防止重复弹框
+static bool g_dialogOpen = false;
 
 // 获取当前运行目录下的本地 HTML 绝对路径
 std::wstring GetLocalAssetUrl(const std::wstring& relativePath) {
@@ -51,50 +142,52 @@ void InitWebView(HWND hWnd) {
                     g_controller = controller;
                     g_controller->AddRef(); // 增加引用计数持有指针
                     g_controller->get_CoreWebView2(&g_webview);
-
+                    //修改中
                     auto onMessageReceived = Callback<ICoreWebView2WebMessageReceivedEventHandler>(
-                        [](ICoreWebView2* sender, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
+                        [hWnd](ICoreWebView2* sender, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
                             LPWSTR message = nullptr;
                             HRESULT hr = args->TryGetWebMessageAsString(&message);
-                            if (FAILED(hr) || !message) {
+                            if (FAILED(hr) || !message) 
+                            {
                                 if (message) CoTaskMemFree(message);
-                                sender->PostWebMessageAsString(L"save-failed");
                                 return FAILED(hr) ? hr : E_FAIL;
                             }
 
-                            int size = WideCharToMultiByte(
-                                CP_UTF8, 0, message, -1, nullptr, 0, nullptr, nullptr);
-                            if (size <= 0) {
-                                CoTaskMemFree(message);
-                                sender->PostWebMessageAsString(L"save-failed");
-                                return E_FAIL;
-                            }
-
-                            std::string content(static_cast<size_t>(size), '\0');
-                            int converted = WideCharToMultiByte(
-                                CP_UTF8, 0, message, -1,
-                                content.data(), size, nullptr, nullptr);
+                            std::string content = WideToUtf8(std::wstring(message));
                             CoTaskMemFree(message);
-                            if (converted <= 0) {
-                                sender->PostWebMessageAsString(L"save-failed");
-                                return E_FAIL;
-                            }
-                            content.resize(static_cast<size_t>(size - 1));
 
-                            wchar_t executablePath[MAX_PATH] = {};
-                            DWORD pathLength = GetModuleFileNameW(
-                                nullptr, executablePath, MAX_PATH);
-                            if (pathLength == 0 || pathLength >= MAX_PATH) {
-                                sender->PostWebMessageAsString(L"save-failed");
-                                return E_FAIL;
+                            std::string type = raw;
+                            std::string payload;
+                            size_t separator = raw.find(":");
+                            if (separator != std::string::npos)
+                            {
+                                type = raw.substr(0, separator);
+                                payload = raw.substr(separator + 1);
                             }
 
-                            std::filesystem::path outputPath =
-                                std::filesystem::path(executablePath).parent_path() / L"note.md";
-                            bool saved = saveFile(outputPath, content);
-                            sender->PostWebMessageAsString(
-                                saved ? L"save-success" : L"save-failed");
-                            return saved ? S_OK : E_FAIL;
+                            if (type == "open")
+                            {
+                                HandleOpenCommand(hWnd, sender);
+                            }
+                            else if (type == "save")
+                            {
+                                HandleSaveCommand(hWnd, sender, payload, false);
+                            }
+                            else if (type == "save-as")
+                            {
+                                HandleSaveCommand(hWnd, sender, payload, true);
+                            }
+                            else if (type == "new")
+                            {
+                                g_currentFilePath.clear();
+                                PostJson(sender, "{\"type\":\"new-document\"}");
+                            }
+                            else
+                            {
+                                PostJson(sender, "{\"type\":\"error\",\"message\":\"未知的消息类型: " + JsonEscape(type) + "\"}");
+                            }
+
+                            return S_OK;
                         }
                     );
 
@@ -213,4 +306,86 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
 // 兼容 ANSI 链接器入口
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR, int nCmdShow) {
     return wWinMain(hInstance, hPrevInstance, GetCommandLineW(), nCmdShow);
+}
+
+//打开文件
+void HandleOpenCommand(HWND hWnd, ICoreWebView2* webview)
+{
+    if (g_dialogOpen)
+        return;
+
+    std::filesystem::path picked;
+    bool canceled = false;
+
+    g_dialogOpen = true;
+    bool selected = ShowOpenFileDialog(hWnd, picked, canceled);
+    g_dialogOpen = false;
+
+    if (canceled) {
+        return;
+    }
+
+    if (!selected || picked.empty())
+    {
+        PostJson(webview, "{\"type\":\"open-failed\",\"message\":\"打开文件选择框失败\"}");
+        return;
+    }
+
+    std::string content;
+    if (!readFile(picked, content))
+    {
+        PostJson(webview, "{\"type\":\"open-failed\",\"message\":\"读取文件失败\"}");
+        return;
+    }
+
+    g_currentFilePath = picked;
+
+    std::string json = "{\"type\":\"opened\","+ FileFieldsJson(picked) + ",\"content\":\"" + JsonEscape(content) + "\"}";
+}
+
+//保存文件
+void HandleSaveCommand(
+    HWND hWnd,
+    ICoreWebView2* webview,
+    const std::string& content,
+    bool forceChooseLocation
+)
+{
+    std::filesystem::path target = g_currentFilePath;
+
+    if(target.empty() || forceChooseLocation)
+    {
+        std::wstring defaultName = target.empty() ? L"未命名.md" : target.filename().wstring();
+        std::filesystem::path picked;
+        bool canceled = false;
+
+        g_dialogOpen = true;
+        bool selected = ShowSaveMarkdownDialog(hWnd, picked, defaultName, canceled);
+        g_dialogOpen = false;
+
+        if (canceled)
+        {
+            PostJson(webview, "{\"type\":\"save-canceled\"}");
+            return;
+        }
+
+        if (!selected || picked.empty())
+        {
+            PostJson(webview, "{\"type\":\"save-failed\",\"message\":\"保存文件选择框失败\"}");
+            return;
+        }
+
+        target = picked;    
+    }
+
+    if(!saveFile(target, content))
+    {
+        PostJson(webview, "{\"type\":\"save-failed\",\"message\":\"写入文件失败\"}");
+        return;
+    }
+
+    g_currentFilePath = target;
+
+    std::string json = "{\"type\":\"saved\","+ FileFieldsJson(target) + "}";
+    PostJson(webview, json);
 }
