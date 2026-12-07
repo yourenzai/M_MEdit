@@ -339,9 +339,17 @@ document.addEventListener('DOMContentLoaded', () => {
     editor.addEventListener('keydown', (e) => {
         if (e.ctrlKey) {
             switch (e.key.toLowerCase()) {
+                case 'n':
+                    e.preventDefault();
+                    handleCommand('file-new');
+                    break;
+                case 'o':
+                    e.preventDefault();
+                    handleCommand('file-open');
+                    break;
                 case 's':
                     e.preventDefault();
-                    handleCommand('file-save');
+                    handleCommand(e.shiftKey ? 'file-save-as' : 'file-save');
                     break;
                 case 'b':
                     e.preventDefault();
