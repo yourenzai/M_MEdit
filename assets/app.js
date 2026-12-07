@@ -140,17 +140,31 @@ document.addEventListener('DOMContentLoaded', () => {
             case 'file-new':
                 editor.value = '';
                 updatePreview();
+                postToNative('new');
+                break;
+            case 'file-open':
+                postToNative('open');
                 break;
             case 'file-save':
-                if (window.chrome && window.chrome.webview) {
-                    window.chrome.webview.postMessage(editor.value);
+                if (postToNative('save', editor.value))
+                {
                     statusDirtyEl.textContent = '正在保存...';
-                } else {
+                }
+                else
+                {
                     console.log('保存内容:', editor.value);
                     statusDirtyEl.textContent = '浏览器中无法保存';
                 }
                 break;
-
+            case 'file-save-as':
+                if (postToNative('save-as', editor.value))
+                {
+                    statusDirtyEl.textContent = '正在保存...';
+                }
+                else
+                {
+                    statusDirtyEl.textContent = '浏览器中无法保存';
+                }
             // 格式化命令
             case 'fmt-bold':
                 wrapSelection('**', '**');
