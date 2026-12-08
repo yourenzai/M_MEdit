@@ -70,7 +70,7 @@ inline bool ShowOpenMarkdownDialog(
     return ok;
 }
 
-inline bool ShowSaveMarkdownDidlog(
+inline bool ShowSaveMarkdownDialog(
     HWND owner,
     const std::wstring& defaultName,
     std::filesystem::path& outPath,
@@ -82,7 +82,7 @@ inline bool ShowSaveMarkdownDidlog(
     IFileSaveDialog* dialog = nullptr;
     HRESULT hr = CoCreateInstance(
         CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER,
-        IID_IFileDialog, reinterpret_cast<void**>(&dialog));
+        IID_IFileSaveDialog, reinterpret_cast<void**>(&dialog));
     if (FAILED(hr) || !dialog)
         return false;
 
@@ -91,10 +91,10 @@ inline bool ShowSaveMarkdownDidlog(
     {
         dialog->SetOptions(options | FOS_OVERWRITEPROMPT | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
     }
-    COMDLG_FILTERSPEC filter[] = {{L"Markdown 文件 (*md)",L"*.md"}};
+    COMDLG_FILTERSPEC filter[] = {{L"Markdown 文件 (*.md)",L"*.md"}};
     dialog->SetFileTypes(ARRAYSIZE(filter),filter);
     dialog->SetFileTypeIndex(1);
-    dialog->SetDefaultExtension(L"*.md");
+    dialog->SetDefaultExtension(L"md");
     dialog->SetTitle(L"保存 Markdown 文件");
     if(!defaultName.empty())
         dialog->SetFileName(defaultName.c_str());

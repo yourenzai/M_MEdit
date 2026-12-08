@@ -55,7 +55,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 case 'opened':
                     currentFilePath = msg.path;
                     editor.value = msg.content;
-                    updatePreview();
+                    updatePreview(false);
                     fileNameEl.textContent = msg.name;
                     statusDirtyEl.textContent = '已打开';
                     break;
@@ -71,13 +71,6 @@ document.addEventListener('DOMContentLoaded', () => {
                     statusDirtyEl.textContent = msg.message || '操作失败';
                     break;
             }
-                
-
-            // if (event.data === 'save-success') {
-            //     statusDirtyEl.textContent = '已保存';
-            // } else if (event.data === 'save-failed') {
-            //     statusDirtyEl.textContent = '保存失败';
-            // }
         });
     }
 
@@ -165,6 +158,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 {
                     statusDirtyEl.textContent = '浏览器中无法保存';
                 }
+                break;
+            case 'file-exit':
+                postToNative('exit');
+                break;
             // 格式化命令
             case 'fmt-bold':
                 wrapSelection('**', '**');
@@ -313,16 +310,19 @@ document.addEventListener('DOMContentLoaded', () => {
         return html;
     }
 
-    function updatePreview() {
+    function updatePreview(markDirty = true) {
         previewContent.innerHTML = renderSimpleMarkdown(editor.value);
-        updateStatus();
+        updateStatus(markDirty);
     }
 
     // ===== 5. 状态栏更新与快捷键绑定 =====
-    function updateStatus() {
+    function updateStatus(markDirty = false) {
         charCountEl.textContent = `${editor.value.length} 字`;
-        statusDirtyEl.textContent = '已修改';
-
+        if (markDirty)
+        {
+            statusDirtyEl.textContent = '已修改';
+        }
+        
         // 光标行列计算
         const textBeforeCursor = editor.value.substring(0, editor.selectionStart);
         const lines = textBeforeCursor.split('\n');
@@ -331,9 +331,9 @@ document.addEventListener('DOMContentLoaded', () => {
         cursorPosEl.textContent = `第 ${line} 行, 第 ${col} 列`;
     }
 
-    editor.addEventListener('input', updatePreview);
-    editor.addEventListener('keyup', updateStatus);
-    editor.addEventListener('click', updateStatus);
+    editor.addEventListener('input', () => updatePreview(true));
+    editor.addEventListener('keyup', () => updateStatus(false));
+    editor.addEventListener('click', () => updateStatus(false));
 
     // 快捷键支持 (Ctrl+B, Ctrl+I, Ctrl+S 等)
     editor.addEventListener('keydown', (e) => {

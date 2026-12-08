@@ -23,7 +23,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 
 # 链接 WebView2Loader 动态库与 Windows 系统核心库
 target_link_libraries(${PROJECT_NAME} PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/packages/WebView2/lib/x64/WebView2Loader.dll"
+    "${CMAKE_CURRENT_SOURCE_DIR}/packages/WebView2/lib/x64/WebView2Loader.dll.lib"
     ole32
     oleaut32
     user32
@@ -34,12 +34,18 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     uuid
 )
 
-# 编译后自动拷贝 WebView2Loader.dll 和 assets 静态资源到输出目录
+# 编译后自动拷贝 WebView2Loader.dll 到输出目录
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${CMAKE_CURRENT_SOURCE_DIR}/packages/WebView2/lib/x64/WebView2Loader.dll"
         "$<TARGET_FILE_DIR:${PROJECT_NAME}>"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
+)
+
+# 每次构建时同步 assets 静态资源到输出目录
+add_custom_target(copy_assets ALL
+    COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
         "${CMAKE_CURRENT_SOURCE_DIR}/assets"
         "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets"
+    COMMENT "Syncing assets to build directory..."
 )
+add_dependencies(${PROJECT_NAME} copy_assets)
