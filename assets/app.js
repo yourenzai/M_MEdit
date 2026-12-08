@@ -127,6 +127,8 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    action.addEventListener('mouseenter', (e) => e.preventDefault());
+
     function handleCommand(cmd) {
         switch (cmd) {
             // 文件命令
