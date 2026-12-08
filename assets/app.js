@@ -164,6 +164,17 @@ document.addEventListener('DOMContentLoaded', () => {
             case 'file-exit':
                 postToNative('exit');
                 break;
+            // 编辑命令
+            case 'edit-selectall':
+                editor.focus();
+                editor.select();
+                updateStatus(false);
+                break;
+            case 'edit-undo':
+                editor.focus();
+                document.execCommand('undo');
+                updatePreview(false);
+                break;
             // 格式化命令
             case 'fmt-bold':
                 wrapSelection('**', '**');
