@@ -173,7 +173,12 @@ document.addEventListener('DOMContentLoaded', () => {
             case 'edit-undo':
                 editor.focus();
                 document.execCommand('undo');
-                updatePreview(false);
+                updatePreview(true);
+                break;
+            case 'edit-redo':
+                editor.focus();
+                document.execCommand('redo');
+                updatePreview(true);
                 break;
             // 格式化命令
             case 'fmt-bold':
