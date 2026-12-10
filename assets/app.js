@@ -125,6 +125,7 @@ document.addEventListener('DOMContentLoaded', () => {
             handleCommand(cmd);
             closeAllMenus();
         });
+        action.addEventListener('mouseenter', (e) => e.preventDefault());
     });
 
     action.addEventListener('mouseenter', (e) => e.preventDefault());
@@ -180,7 +181,29 @@ document.addEventListener('DOMContentLoaded', () => {
                 document.execCommand('redo');
                 updatePreview(true);
                 break;
-            // 格式化命令
+            case 'edit-copy':
+            {
+                editor.focus();
+                const sel =  editor.value.substring(editor.selectionStart, editor.selectionEnd);
+                if (!sel) break;
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                {
+                    navigator.clipboard.writeText(sel).catch(() => {
+                        document.execCommand('copy');
+                    });
+                }else
+                {
+                    document.execCommand('copy');
+                }
+                break;
+            };
+            case 'edit-cut':
+            {
+                editor.focus();
+                const start = editor.selectionStart;
+
+            }    
+                // 格式化命令
             case 'fmt-bold':
                 wrapSelection('**', '**');
                 break;
