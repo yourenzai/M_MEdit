@@ -302,7 +302,19 @@ void InitWebView(HWND hWnd) {
                     // 步骤 3：加载本地前端页面
                     std::wstring startUrl = GetLocalAssetUrl(L"assets\\index.html");
                     g_webview->Navigate(startUrl.c_str());
-
+                    g_webview->add_PermissionRequested(
+                        Callback<ICoreWebView2PermissionRequestedEventHandler>(
+                            [](ICoreWebView2*, ICoreWebView2PermissionRequestedEventArgs* args) -> HRESULT {
+                                COREWEBVIEW2_PERMISSION_KIND kind;
+                                if (SUCCEEDED(args->get_PermissionKind(&kind))
+                                    && kind == COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ) {
+                                    args->put_State(COREWEBVIEW2_PERMISSION_STATE_ALLOW);
+                                }
+                                return S_OK;
+                            }
+                        ),
+                        nullptr
+                    );
                     return S_OK;
                 }
             );

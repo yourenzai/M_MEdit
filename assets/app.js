@@ -128,8 +128,6 @@ document.addEventListener('DOMContentLoaded', () => {
         action.addEventListener('mouseenter', (e) => e.preventDefault());
     });
 
-    action.addEventListener('mouseenter', (e) => e.preventDefault());
-
     function handleCommand(cmd) {
         switch (cmd) {
             // 文件命令
@@ -186,23 +184,61 @@ document.addEventListener('DOMContentLoaded', () => {
                 editor.focus();
                 const sel =  editor.value.substring(editor.selectionStart, editor.selectionEnd);
                 if (!sel) break;
-                if (navigator.clipboard && navigator.clipboard.writeText) {
+                if (navigator.clipboard && navigator.clipboard.writeText)
                 {
                     navigator.clipboard.writeText(sel).catch(() => {
                         document.execCommand('copy');
                     });
-                }else
+                }else 
                 {
                     document.execCommand('copy');
                 }
                 break;
-            };
+            }
             case 'edit-cut':
             {
                 editor.focus();
                 const start = editor.selectionStart;
+                const end = editor.selectionEnd;
+                if (start === end) break;
+                const sel = editor.value.substring(start, end);
 
-            }    
+                const removeSelection = () => {
+                    editor.setRangeText('', start, end, 'end');
+                    updatePreview(true);
+                };
+
+                if (navigator.clipboard && navigator.clipboard.writeText)
+                {
+                    navigator.clipboard.writeText(sel)
+                    .then(removeSelection)
+                    .catch(() => {
+                        document.execCommand('cut');
+                        updatePreview(true);
+                    });
+                }else
+                {
+                    document.execCommand('cut');
+                    updatePreview(true);
+                }
+                break;
+            }
+            case 'edit-paste':
+            {
+                editor.focus();
+                if (navigator.clipboard && navigator.clipboard.readText)
+                {
+                    navigator.clipboard.readText()
+                    .then((text) => {
+                        const start = editor.selectionStart;
+                        editor.setRangeText(text, start, end, 'end');
+                        updatePreview(true);
+                    }).catch((err) => {
+                        console.warn('无法读取剪贴板内容:', err);
+                    });
+                }
+                break;
+            }
                 // 格式化命令
             case 'fmt-bold':
                 wrapSelection('**', '**');
